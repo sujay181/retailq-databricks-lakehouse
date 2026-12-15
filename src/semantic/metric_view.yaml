@@ -1,24 +1,26 @@
--- Databricks notebook source
-CREATE OR REPLACE VIEW retail_s.retail_semantic.retail_metrics
-WITH METRICS
-LANGUAGE YAML
-AS $$
+# Metric view body for {{catalog}}.retail_semantic.retail_metrics.
+# Deployed by deploy_semantic_layer.py, which replaces {{catalog}} for the target.
+#
+# Revenue is defined once, here: net of discounts, at transaction grain.
+# The dashboard's own measures must match these expressions; tests/test_semantic.py
+# fails CI if they drift apart.
 version: 1.1
 
-source: retail_s.retail_gold.fact_sales
-comment: Retail metrics for analyzing sales transactions, revenue, and product performance
+source: "{{catalog}}.retail_gold.fact_sales"
+comment: >-
+  Retail sales KPIs. Grain of the source is one row per transaction line, so every
+  measure can be sliced by any dimension without double counting.
 joins:
   - name: product
-    source: retail_s.retail_gold.dim_product
-    on: source.product_id = product.product_id
-  - name: calendar
-    source: retail_s.retail_gold.dim_calendar
-    on: source.transaction_date = calendar.date
+    source: "{{catalog}}.retail_gold.dim_product"
+    on: source.product_sk = product.product_sk
   - name: customer
-    source: retail_s.retail_gold.dim_customer
-    on: source.customer_id = customer.customer_id
+    source: "{{catalog}}.retail_gold.dim_customer"
+    on: source.customer_sk = customer.customer_sk
+  - name: calendar
+    source: "{{catalog}}.retail_gold.dim_calendar"
+    on: source.transaction_date = calendar.date
 
-    
 dimensions:
   - name: Transaction Date
     expr: calendar.date
@@ -36,19 +38,32 @@ dimensions:
     display_name: Year
     comment: Year of the transaction
   - name: Quarter
-    expr: calendar.quarter
+    expr: calendar.year_quarter
     display_name: Quarter
-    comment: Quarter of the transaction
-  - name: Month Name
-    expr: calendar.month_name
+    comment: Year and quarter of the transaction, e.g. 2025-Q3
+  - name: Month
+    expr: calendar.year_month
     display_name: Month
-    comment: Month name of the transaction
+    comment: Year and month of the transaction, e.g. 2025-07
     synonyms:
       - month
+  - name: Day of Week
+    expr: calendar.day_of_week_name
+    display_name: Day of Week
+    comment: Weekday name of the transaction
+    synonyms:
+      - weekday
+  - name: Product Name
+    expr: product.product_name
+    display_name: Product
+    comment: Product name as it was when the item was sold
+    synonyms:
+      - product
+      - item
   - name: Product Category
     expr: product.category
     display_name: Product Category
-    comment: Main product category
+    comment: Main product category as it was when the item was sold
     synonyms:
       - category
   - name: Product Brand
@@ -57,23 +72,30 @@ dimensions:
     comment: Product brand name
     synonyms:
       - brand
+  - name: Store
+    expr: source.store_id
+    display_name: Store
+    comment: Store where the sale was made
+    synonyms:
+      - store
+      - shop
   - name: Payment Mode
     expr: source.payment_mode
     display_name: Payment Mode
-    comment: Method of payment used for transaction
+    comment: Method of payment used for the transaction
     synonyms:
       - payment method
       - payment type
   - name: Sales Channel
     expr: source.sales_channel
     display_name: Sales Channel
-    comment: Channel through which sale was made
+    comment: Channel through which the sale was made
     synonyms:
       - channel
-  - name: Stage Name
-    expr: source.stage_name
+  - name: Opportunity Stage
+    expr: source.opportunity_stage
     display_name: Opportunity Stage
-    comment: Sales opportunity stage
+    comment: Current stage of the linked Salesforce opportunity
   - name: Customer Type
     expr: customer.customer_type
     display_name: Customer Type
@@ -115,11 +137,12 @@ dimensions:
     synonyms:
       - customer industry
       - sector
+
 measures:
   - name: Transaction Count
     expr: COUNT(1)
     display_name: Transaction Count
-    comment: Total number of transactions
+    comment: Number of transaction lines
     format:
       type: number
       decimal_places:
@@ -130,9 +153,9 @@ measures:
       - count
       - order count
   - name: Total Revenue
-    expr: SUM(amount)
+    expr: SUM(net_amount)
     display_name: Total Revenue
-    comment: Sum of all transaction amounts
+    comment: Revenue after discounts, i.e. SUM(quantity * selling_price - discount_amount)
     format:
       type: currency
       currency_code: USD
@@ -141,20 +164,21 @@ measures:
         places: 2
     synonyms:
       - revenue
+      - net revenue
       - sales
       - total sales
-  - name: Total Quantity Sold
-    expr: SUM(quantity)
-    display_name: Total Quantity
-    comment: Total number of items sold
+  - name: Gross Sales
+    expr: SUM(gross_amount)
+    display_name: Gross Sales
+    comment: Revenue before discounts, i.e. SUM(quantity * selling_price)
     format:
-      type: number
+      type: currency
+      currency_code: USD
       decimal_places:
         type: exact
-        places: 0
+        places: 2
     synonyms:
-      - quantity
-      - units sold
+      - gross revenue
   - name: Total Discount
     expr: SUM(discount_amount)
     display_name: Total Discount
@@ -167,10 +191,31 @@ measures:
         places: 2
     synonyms:
       - discounts
+  - name: Discount Rate
+    expr: SUM(discount_amount) / NULLIF(SUM(gross_amount), 0)
+    display_name: Discount Rate
+    comment: Share of gross sales given away as discount
+    format:
+      type: percentage
+      decimal_places:
+        type: exact
+        places: 1
+  - name: Total Quantity Sold
+    expr: SUM(quantity)
+    display_name: Total Quantity
+    comment: Total number of items sold
+    format:
+      type: number
+      decimal_places:
+        type: exact
+        places: 0
+    synonyms:
+      - quantity
+      - units sold
   - name: Average Transaction Value
-    expr: SUM(amount) / COUNT(1)
+    expr: SUM(net_amount) / NULLIF(COUNT(1), 0)
     display_name: Avg Transaction Value
-    comment: Average revenue per transaction
+    comment: Average revenue after discounts per transaction line
     format:
       type: currency
       currency_code: USD
@@ -181,9 +226,9 @@ measures:
       - avg revenue
       - average order value
   - name: Unique Customers
-    expr: COUNT(DISTINCT customer.customer_id)
+    expr: COUNT(DISTINCT source.customer_id)
     display_name: Unique Customers
-    comment: Count of distinct customers
+    comment: Number of distinct customers with at least one linked transaction
     format:
       type: number
       decimal_places:
@@ -192,4 +237,3 @@ measures:
     synonyms:
       - customer count
       - distinct customers
-$$

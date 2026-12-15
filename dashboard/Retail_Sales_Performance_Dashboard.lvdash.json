@@ -48,6 +48,10 @@
         "comment": "Product dimension for retail sales analysis",
         "dimensions": [
           {
+            "name": "product_sk",
+            "expr": "product_sk"
+          },
+          {
             "name": "product_id",
             "expr": "product_id"
           },
@@ -78,7 +82,7 @@
         "measures": [
           {
             "name": "total_revenue",
-            "expr": "SUM(amount)",
+            "expr": "SUM(net_amount)",
             "format": {
               "type": "currency",
               "currencyCode": "USD",
@@ -91,7 +95,7 @@
           },
           {
             "name": "transaction_count",
-            "expr": "COUNT(DISTINCT transaction_id)"
+            "expr": "COUNT(1)"
           },
           {
             "name": "unique_customers",
@@ -99,19 +103,10 @@
           },
           {
             "name": "avg_order_value",
-            "expr": "AVG(amount)",
+            "expr": "SUM(net_amount) / NULLIF(COUNT(1), 0)",
             "format": {
               "type": "currency",
               "currencyCode": "USD"
-            }
-          },
-          {
-            "name": "net_revenue",
-            "expr": "SUM(amount - discount_amount)",
-            "format": {
-              "type": "currency",
-              "currencyCode": "USD",
-              "abbreviation": "compact"
             }
           },
           {
@@ -122,11 +117,19 @@
               "currencyCode": "USD",
               "abbreviation": "compact"
             }
+          },
+          {
+            "name": "gross_sales",
+            "expr": "SUM(gross_amount)"
           }
         ],
         "version": "1.1",
         "comment": "Fact sales transactions for the retail dashboard",
         "dimensions": [
+          {
+            "name": "product_sk",
+            "expr": "product_sk"
+          },
           {
             "name": "transaction_date",
             "expr": "transaction_date",
@@ -184,7 +187,7 @@
           "name": "relationship_0",
           "from": "Sales_Facts",
           "to": "Products",
-          "on": "`Sales_Facts`.`product_id` = `Products`.`product_id`",
+          "on": "`Sales_Facts`.`product_sk` = `Products`.`product_sk`",
           "cardinality": "CARDINALITY_MANY_TO_ONE"
         },
         {
@@ -409,8 +412,8 @@
                 "query": {
                   "fields": [
                     {
-                      "name": "measure(Sales_Facts__net_revenue)",
-                      "expression": "MEASURE(`Sales_Facts`.`net_revenue`)"
+                      "name": "measure(Sales_Facts__unique_customers)",
+                      "expression": "MEASURE(`Sales_Facts`.`unique_customers`)"
                     }
                   ],
                   "disaggregated": false
@@ -420,21 +423,20 @@
             "spec": {
               "frame": {
                 "showTitle": true,
-                "title": "Net Revenue"
+                "title": "Unique Customers"
               },
               "version": 2,
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "measure(Sales_Facts__net_revenue)",
+                  "fieldName": "measure(Sales_Facts__unique_customers)",
                   "format": {
                     "abbreviation": "compact",
                     "decimalPlaces": {
-                      "places": 1,
+                      "places": 0,
                       "type": "max"
                     },
-                    "type": "number-currency",
-                    "currencyCode": "USD"
+                    "type": "number-plain"
                   }
                 }
               },
