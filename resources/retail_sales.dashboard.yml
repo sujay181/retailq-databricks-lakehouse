@@ -1,0 +1,8 @@
+resources:
+  dashboards:
+    retail_sales:
+      display_name: Retail Sales Performance
+      file_path: ../dashboard/Retail_Sales_Performance_Dashboard.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Points every dataset at the target's catalog (retail_s_dev in dev).
+      dataset_catalog: ${var.catalog}

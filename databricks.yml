@@ -1,0 +1,55 @@
+# Databricks Asset Bundle for RetailQ.
+#   databricks bundle validate -t dev
+#   databricks bundle deploy   -t dev
+#   databricks bundle run retailq_end_to_end -t dev
+bundle:
+  name: retailq
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog this bundle writes Silver, Gold and semantic tables to.
+  source_catalog:
+    description: Catalog where the Lakeflow Connect pipelines write Salesforce and Postgres Bronze tables (read-only here).
+    default: retail_s
+  landing_path:
+    description: UC volume folder where POS transaction CSV files arrive.
+    default: /Volumes/retail_s/volume/blob_source/transaction_source/
+  salesforce_ingestion_pipeline_id:
+    description: Lakeflow Connect pipeline for Salesforce (configured in the UI, see README).
+    default: e437d429-c798-4470-a26d-572497b6a2bc
+  postgres_ingestion_pipeline_id:
+    description: Lakeflow Connect pipeline for Postgres (configured in the UI, see README).
+    default: 819204e2-2702-45bc-9e8e-0a436428bf73
+  warehouse_id:
+    description: SQL warehouse for the dashboard.
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  alert_email:
+    description: Who gets an email when the job fails or runs too long.
+    default: ${workspace.current_user.userName}
+  apply_grants:
+    description: Apply Unity Catalog grants (the groups below must exist first).
+    default: "false"
+  analyst_group:
+    default: retail_analysts
+  engineer_group:
+    default: retail_data_engineers
+
+targets:
+  dev:
+    # Development mode prefixes resource names with [dev <user>], pauses the
+    # file-arrival trigger and runs pipelines in development mode.
+    mode: development
+    default: true
+    variables:
+      catalog: retail_s_dev
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: retail_s

@@ -1,0 +1,97 @@
+resources:
+  jobs:
+    retailq_end_to_end:
+      name: retailq_end_to_end
+      description: >-
+        Ingest Salesforce and Postgres (Lakeflow Connect), then run the lakehouse
+        pipeline (Auto Loader -> Silver -> Gold -> quality checks), deploy the metric
+        view and refresh the dashboard. Starts when a new CSV lands in the volume.
+
+      trigger:
+        pause_status: UNPAUSED  # paused automatically in the dev target
+        file_arrival:
+          url: ${var.landing_path}
+          # Batch several files dropped together into one run.
+          min_time_between_triggers_seconds: 300
+          wait_after_last_change_seconds: 120
+
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      timeout_seconds: 7200
+      # A batch job with no seconds-level SLA: standard mode costs less than
+      # performance-optimized, at the price of a slower start.
+      performance_target: STANDARD
+
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 3600
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+        on_duration_warning_threshold_exceeded:
+          - ${var.alert_email}
+
+      tasks:
+        - task_key: setup_schemas
+          notebook_task:
+            notebook_path: ../src/setup/setup_catalog.py
+            base_parameters:
+              catalog: ${var.catalog}
+
+        # The two source systems do not depend on each other, so they load in parallel.
+        - task_key: ingest_salesforce
+          pipeline_task:
+            pipeline_id: ${var.salesforce_ingestion_pipeline_id}
+            full_refresh: false
+          max_retries: 2
+          min_retry_interval_millis: 300000
+          timeout_seconds: 3600
+
+        - task_key: ingest_postgres
+          pipeline_task:
+            pipeline_id: ${var.postgres_ingestion_pipeline_id}
+            full_refresh: false
+          max_retries: 2
+          min_retry_interval_millis: 300000
+          timeout_seconds: 3600
+
+        - task_key: lakehouse_pipeline
+          depends_on:
+            - task_key: setup_schemas
+            - task_key: ingest_salesforce
+            - task_key: ingest_postgres
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.retailq_lakehouse.id}
+            full_refresh: false
+          max_retries: 1
+          min_retry_interval_millis: 300000
+          timeout_seconds: 3600
+
+        - task_key: deploy_semantic_layer
+          depends_on:
+            - task_key: lakehouse_pipeline
+          notebook_task:
+            notebook_path: ../src/semantic/deploy_semantic_layer.py
+            base_parameters:
+              catalog: ${var.catalog}
+
+        - task_key: apply_grants
+          depends_on:
+            - task_key: deploy_semantic_layer
+          notebook_task:
+            notebook_path: ../src/setup/apply_grants.py
+            base_parameters:
+              catalog: ${var.catalog}
+              apply_grants: ${var.apply_grants}
+              analyst_group: ${var.analyst_group}
+              engineer_group: ${var.engineer_group}
+
+        - task_key: refresh_dashboard
+          depends_on:
+            - task_key: deploy_semantic_layer
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.retail_sales.id}
+            warehouse_id: ${var.warehouse_id}

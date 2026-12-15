@@ -1,0 +1,19 @@
+resources:
+  pipelines:
+    retailq_lakehouse:
+      name: retailq_lakehouse
+      catalog: ${var.catalog}
+      schema: retail_silver
+      serverless: true
+      channel: CURRENT
+      # root_path is added to sys.path at run time, which is what lets the pipeline
+      # sources import the tested retailq package.
+      root_path: ../src
+      libraries:
+        - glob:
+            include: ../src/pipelines/**
+      configuration:
+        retailq.catalog: ${var.catalog}
+        retailq.source_catalog: ${var.source_catalog}
+        retailq.landing_path: ${var.landing_path}
+        retailq.freshness_days: "30"
