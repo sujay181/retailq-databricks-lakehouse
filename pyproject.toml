@@ -1,0 +1,27 @@
+[project]
+name = "retailq"
+version = "1.0.0"
+description = "Transformation library and Lakeflow pipelines for the RetailQ lakehouse"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# Pipeline sources and notebooks run inside Databricks, where `spark`, `dbutils`
+# and `display` are provided as globals.
+"src/pipelines/**" = ["F821"]
+"src/semantic/*.py" = ["F821"]
+"src/setup/*.py" = ["F821"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["retailq"]

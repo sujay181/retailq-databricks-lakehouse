@@ -9,3 +9,14 @@ Thumbs.db
 .vscode/
 .idea/
 __pycache__/
+
+# Python / test artefacts
+.venv/
+.pytest_cache/
+.ruff_cache/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Databricks bundle local state
+.databricks/
